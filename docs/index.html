@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0f1720">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
-<title>NFL Picks</title>
+<title>Game Picks</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#0f1720;color:#eef2f6;font:16px/1.4 system-ui,sans-serif;padding:env(safe-area-inset-top) 14px 24px}
@@ -23,12 +23,15 @@ summary{cursor:pointer;padding-top:10px;color:#93c5fd}
 h3{margin:12px 0 4px;font-size:14px}
 li{font-size:14px;margin:3px 0}ul{padding-left:18px;margin:0}
 .st{color:#93a4b6}
+.tile{display:flex;justify-content:space-between;width:100%;margin-top:12px;padding:22px 16px;font-size:22px;font-weight:700;background:#1a2532;border-radius:16px}
+[hidden]{display:none!important}
 button{background:#263445;color:#eef2f6;border:0;border-radius:10px;padding:10px 14px;font:inherit}
 </style>
 </head>
 <body>
 <header class="row">
-  <div><h1>NFL Picks</h1><div class="sub" id="sub">Loading…</div></div>
+  <button id="back" hidden>‹ Sports</button>
+  <div style="flex:1"><h1 id="title">Game Picks</h1><div class="sub" id="sub"></div></div>
   <button id="refresh">Refresh</button>
 </header>
 <main id="list"></main>
@@ -42,11 +45,26 @@ function when(g){
   const [h,m] = g.time.split(':').map(Number);
   return `${d} · ${h%12||12}:${String(m).padStart(2,'0')} ${h<12?'AM':'PM'} ET`;
 }
+const SPORTS = {nfl:{name:'NFL', file:'data.json'}, nba:{name:'NBA', file:'nba.json'}};
+const current = () => SPORTS[location.hash.slice(1)];
+
 function report(t){
   if(t.injuries === null) return `<h3>${esc(t.team)}</h3><div class="st">No report yet</div>`;
   if(!t.injuries.length) return `<h3>${esc(t.team)}</h3><div class="st">Nobody listed</div>`;
   return `<h3>${esc(t.team)}</h3><ul>` + t.injuries.map(p =>
     `<li>${p.starter?'<b>':''}${esc(p.name)}${p.starter?'</b>':''} (${esc(p.pos)}) <span class="st">${esc(p.status)}${p.injury?', '+esc(p.injury):''}</span></li>`).join('') + '</ul>';
+}
+function nbaCard(g){
+  const home = g.p_home >= .5, pick = home ? g.home : g.away, p = home ? g.p_home : 1-g.p_home;
+  const n = t => t.injuries === null ? 'no report' : t.injuries.length;
+  return `<section class="card">
+    <div class="sub">${when(g)}${g.neutral?' · neutral site':''}</div>
+    <div class="row"><span class="team ${home?'':'pick'}">${esc(g.away.team)}</span><span class="st">${g.neutral?'vs':'at'}</span><span class="team ${home?'pick':''}">${esc(g.home.team)}</span></div>
+    <div class="bar"><i style="width:${pct(p)}"></i></div>
+    <div>Pick <b class="pick">${esc(pick.team)} ${pct(p)}</b></div>
+    <details><summary>Injuries listed: ${esc(g.away.team)} ${n(g.away)}, ${esc(g.home.team)} ${n(g.home)}</summary>
+      ${report(g.away)}${report(g.home)}<div class="sub">Injuries do NOT change NBA picks. Check for missing stars.</div></details>
+  </section>`;
 }
 function card(g){
   const home = g.p_home >= .5, pick = home ? g.home : g.away, p = home ? g.p_home : 1-g.p_home;
@@ -70,15 +88,29 @@ function card(g){
   </section>`;
 }
 async function load(){
+  const key = location.hash.slice(1), sport = current();
+  const sub = document.getElementById('sub'), list = document.getElementById('list');
+  document.getElementById('title').textContent = sport ? sport.name + ' Picks' : 'Game Picks';
+  document.getElementById('back').hidden = document.getElementById('refresh').hidden = !sport;
+  if(!sport){
+    sub.textContent = 'Choose a sport';
+    list.innerHTML = Object.entries(SPORTS).map(([k,v]) => `<button class="tile" onclick="location.hash='${k}'"><span>${v.name}</span><span>›</span></button>`).join('');
+    return;
+  }
+  sub.textContent = 'Loading…'; list.innerHTML = '';
   try{
-    const d = await (await fetch('data.json',{cache:'no-store'})).json();
-    document.getElementById('sub').textContent = (d.week ? `Week ${d.week} · ` : '') + 'updated ' + new Date(d.updated).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
-    document.getElementById('list').innerHTML = d.games.length ? d.games.map(card).join('') : '<p>No upcoming games listed.</p>';
+    const d = await (await fetch(sport.file,{cache:'no-store'})).json();
+    if(location.hash.slice(1) !== key) return;
+    sub.textContent = (d.week ? `Week ${d.week} · ` : '') + 'updated ' + new Date(d.updated).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+    const note = d.record ? `<p class="sub">Model record: ${esc(d.record)}. No sportsbook odds for this sport yet.</p>` : '';
+    list.innerHTML = note + (d.games.length ? d.games.map(key === 'nba' ? nbaCard : card).join('') : '<p>No upcoming games listed.</p>');
   }catch(e){
-    document.getElementById('sub').textContent = 'Could not load picks. Check your connection.';
+    sub.textContent = 'Could not load picks. Check your connection.';
   }
 }
 document.getElementById('refresh').onclick = load;
+document.getElementById('back').onclick = () => { location.hash = ''; };
+window.onhashchange = load;
 if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 load();
 </script>
