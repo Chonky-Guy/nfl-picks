@@ -66,6 +66,11 @@ def main():
     with open("docs/data.json", "w") as f:
         json.dump(dict(updated=now, season=season, week=week, games=games), f, allow_nan=False)
     print(f"Wrote docs/data.json with {len(games)} games")
+    try:
+        import nba
+        nba.build()
+    except Exception as e:  # an NBA problem must not stop the NFL update
+        print(f"NBA build failed: {e}")
 
 if __name__ == "__main__":
     main()
