@@ -1,2 +1,2 @@
-{"name":"NFL Picks","short_name":"NFL Picks","start_url":"./","display":"standalone","background_color":"#0f1720","theme_color":"#0f1720",
- "icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png"},{"src":"icon-512.png","sizes":"512x512","type":"image/png"}]}
+{"name":"Chonky Picks","short_name":"Chonky Picks","start_url":"./","display":"standalone","background_color":"#0f1720","theme_color":"#0f1720",
+ "icons":[{"src":"chonky-192.png","sizes":"192x192","type":"image/png"},{"src":"chonky-512.png","sizes":"512x512","type":"image/png"}]}
