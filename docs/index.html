@@ -87,14 +87,61 @@ function card(g){
       ${report(g.away)}${report(g.home)}<div class="sub">Bold = starter. Only the listed QB affects the pick.</div></details>
   </section>`;
 }
+function stats(rows){
+  const done = rows.filter(r => r.winner === 'home' || r.winner === 'away');
+  const pickHome = r => r.p_home >= .5, hit = r => (r.winner === 'home') === pickHome(r);
+  const wins = done.filter(hit).length;
+  return {done, wins, pickHome, hit, text: `${wins}-${done.length-wins}` + (done.length ? ` (${pct(wins/done.length)})` : '')};
+}
+function recordPage(history){
+  const all = Object.values(history);
+  let html = '';
+  for(const [key, sport] of Object.entries(SPORTS)){
+    const rows = all.filter(r => r.sport === key).sort((a,b) => Date.parse(b.start) - Date.parse(a.start));
+    const s = stats(rows), waiting = rows.filter(r => !r.winner).length;
+    html += `<section class="card"><h3>${sport.name}: ${s.text}</h3><div class="sub">${waiting} waiting on results</div>`;
+    if(s.done.length){
+      const weeks = [...new Set(s.done.map(r => r.week))];
+      html += '<h3>By week</h3><ul>' + weeks.map(w => `<li>${esc(w)}: ${stats(s.done.filter(r => r.week === w)).text}</li>`).join('') + '</ul>';
+      const conf = r => Math.max(r.p_home, 1-r.p_home);
+      html += '<h3>Is the confidence honest?</h3><ul>' + [[.5,.6,'50-59%'],[.6,.7,'60-69%'],[.7,.8,'70-79%'],[.8,1.01,'80%+']].map(([lo,hi,label]) => {
+        const t = stats(s.done.filter(r => conf(r) >= lo && conf(r) < hi));
+        return t.done.length ? `<li>${label} picks: won ${pct(t.wins/t.done.length)} of ${t.done.length}</li>` : '';
+      }).join('') + '</ul>';
+      const odds = s.done.filter(r => r.book_home !== null && r.book_home !== .5);
+      if(odds.length){
+        const fav = odds.filter(r => (r.winner === 'home') === (r.book_home > .5)).length;
+        html += `<h3>Against the sportsbook (${odds.length} games)</h3><div>Model ${stats(odds).wins} right, favorite ${fav} right</div>`;
+      }
+      const bets = s.done.map(r => [r, s.pickHome(r) ? r.ml_home : r.ml_away]).filter(([,ml]) => ml);
+      if(bets.length){
+        const net = bets.reduce((sum,[r,ml]) => sum + (s.hit(r) ? (ml > 0 ? ml/100 : 100/-ml) : -1), 0);
+        html += `<h3>$1 on every pick at sportsbook odds</h3><div>${net<0?'-':'+'}$${Math.abs(net).toFixed(2)} on $${bets.length} bet</div>`;
+      }
+      html += '<h3>Latest results</h3><ul>' + s.done.slice(0,15).map(r =>
+        `<li>${s.hit(r)?'✅':'❌'} ${esc(r.away)} at ${esc(r.home)}: picked ${esc(s.pickHome(r)?r.home:r.away)} ${pct(conf(r))}</li>`).join('') + '</ul>';
+    }
+    html += '</section>';
+  }
+  return html + '<p class="sub">Picks lock when the game starts. Ties are not counted.</p>';
+}
 async function load(){
   const key = location.hash.slice(1), sport = current();
   const sub = document.getElementById('sub'), list = document.getElementById('list');
-  document.getElementById('title').textContent = sport ? sport.name + ' Picks' : 'Game Picks';
-  document.getElementById('back').hidden = document.getElementById('refresh').hidden = !sport;
+  document.getElementById('title').textContent = sport ? sport.name + ' Picks' : key === 'record' ? 'Track Record' : 'Game Picks';
+  document.getElementById('back').hidden = document.getElementById('refresh').hidden = !sport && key !== 'record';
+  if(key === 'record'){
+    sub.textContent = 'How the picks have done'; list.innerHTML = '';
+    try{
+      const h = await (await fetch('history.json',{cache:'no-store'})).json();
+      if(location.hash.slice(1) === key) list.innerHTML = recordPage(h);
+    }catch(e){ list.innerHTML = '<p>No history yet. It starts after the next update.</p>'; }
+    return;
+  }
   if(!sport){
     sub.textContent = 'Choose a sport';
-    list.innerHTML = Object.entries(SPORTS).map(([k,v]) => `<button class="tile" onclick="location.hash='${k}'"><span>${v.name}</span><span>›</span></button>`).join('');
+    list.innerHTML = Object.entries(SPORTS).map(([k,v]) => `<button class="tile" onclick="location.hash='${k}'"><span>${v.name}</span><span>›</span></button>`).join('') +
+      `<button class="tile" onclick="location.hash='record'"><span>Track record</span><span>›</span></button>`;
     return;
   }
   sub.textContent = 'Loading…'; list.innerHTML = '';
