@@ -3,6 +3,7 @@
 import datetime, io, itertools, json, math, os, urllib.request
 from zoneinfo import ZoneInfo
 import pandas as pd
+import tracker
 
 SCHED = "https://github.com/sportsdataverse/sportsdataverse-data/releases/download/espn_nba_schedules/nba_schedule_{}.csv"
 INJ = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/injuries"
@@ -88,6 +89,14 @@ def build(path="docs/nba.json"):
              for r in up.itertuples()]
     done = d[d.status_type_completed & (d.season == season_now())]
     n, acc, _, _ = score(done)
+    picks = []
+    for r in up.itertuples():
+        start = r.when.to_pydatetime()
+        monday = start.date() - datetime.timedelta(days=start.weekday())
+        picks.append(dict(id=r.game_id, week=f"Week of {monday:%b %d}", home=r.home_abbreviation,
+                          away=r.away_abbreviation, start=start, p_home=round(r.p_home, 3),
+                          book_home=None, ml_home=None, ml_away=None))
+    tracker.update("nba", picks, tracker.winners(d[d.status_type_completed], "home_score", "away_score"))
     now = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
     with open(path, "w") as f:
         json.dump(dict(updated=now, week=None, games=games, record=f"{acc:.0%} of {n} games this season"), f, allow_nan=False)

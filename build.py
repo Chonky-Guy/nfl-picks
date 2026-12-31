@@ -3,6 +3,7 @@
 import datetime, json, os, urllib.request
 import pandas as pd
 import nfl_predict as model
+import tracker
 
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
 REL = "https://github.com/nflverse/nflverse-data/releases/download"
@@ -62,6 +63,16 @@ def main():
                           injuries=injuries(inj, r.away_team, week, first)),
                 home=dict(team=r.home_team, qb=r.home_qb_name if isinstance(r.home_qb_name, str) else "TBD",
                           injuries=injuries(inj, r.home_team, week, first))))
+    num = lambda x: None if pd.isna(x) else float(x)
+    picks = []
+    for r in (up.itertuples() if games else []):
+        b = book.get(r.game_id)
+        clock = r.gametime if isinstance(r.gametime, str) else "00:00"   # unknown time: lock at midnight
+        picks.append(dict(id=r.game_id, week=f"Week {week}", home=r.home_team, away=r.away_team,
+                          start=datetime.datetime.fromisoformat(f"{r.gameday}T{clock}").replace(tzinfo=tracker.ET),
+                          p_home=round(r.p_home, 3), book_home=None if b is None else round(b, 3),
+                          ml_home=num(r.home_moneyline), ml_away=num(r.away_moneyline)))
+    tracker.update("nfl", picks, tracker.winners(d[d.result.notna()], "home_score", "away_score"))
     now = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
     with open("docs/data.json", "w") as f:
         json.dump(dict(updated=now, season=season, week=week, games=games), f, allow_nan=False)
